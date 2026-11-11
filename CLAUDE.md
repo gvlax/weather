@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 - `npm run dev` — run the HTTPS server from TypeScript source with `node --watch` (no build step)
 - `npm run build` — compile `src/` to `dist/` with `tsc` (also the only type check; there is no linter)
-- `npm start` — run the compiled `dist/index.js`
+- `npm start` — build first (via the `prestart` script), then run the compiled `dist/index.js`
 - `npm test` — run all tests (`node --test src/*.test.ts`)
 - Single test: `node --test --test-name-pattern="returns 404" src/weather.test.ts`
 
