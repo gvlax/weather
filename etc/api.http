@@ -1,0 +1,4 @@
+@baseUrl = https://localhost:3000/weather
+
+###
+GET {{baseUrl}}?country=PL&city=Paszk%C3%B3w

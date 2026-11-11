@@ -1,0 +1,6 @@
+{
+  "tls": {
+    "keyFile": "TLS_KEY_FILE",
+    "certFile": "TLS_CERT_FILE"
+  }
+}

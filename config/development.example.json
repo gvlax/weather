@@ -1,0 +1,10 @@
+{
+  "weather": {
+    "apiKey": "YOUR_FREEOPENAPI_KEY"
+  },
+  "port": 3000,
+  "tls": {
+    "keyFile": "etc/cert/tls.key",
+    "certFile": "etc/cert/tls.crt"
+  }
+}
