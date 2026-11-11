@@ -8,7 +8,7 @@ export type Forecast = {
   daily: Record<string, unknown>[];
 };
 
-export function getForecast(latitude: number, longitude: number, days: number = 1): Promise<Forecast> {
+export function getForecast(latitude: number, longitude: number, days: number): Promise<Forecast> {
   return weatherApi<Forecast>('forecast', {
     lat: String(latitude), lon: String(longitude), days: String(days),
   });

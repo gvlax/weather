@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { after, before, test } from 'node:test';
-import config from 'config';
 import { app } from './app.ts';
+import { appConfig } from './config.ts';
 
 const originalFetch = globalThis.fetch;
 const server = createServer(app);
@@ -25,7 +25,7 @@ test('selects the requested country and sends the API key on both service calls'
   globalThis.fetch = async (input, init) => {
     const url = new URL(String(input));
     calls.push(url);
-    assert.equal(new Headers(init?.headers).get('X-Api-Key'), config.get('weather.apiKey'));
+    assert.equal(new Headers(init?.headers).get('X-Api-Key'), appConfig.weather.apiKey);
     if (url.pathname.endsWith('/geocode')) {
       return Response.json({ results: [
         { name: 'London', country: 'United Kingdom', countryCode: 'GB', latitude: 51.5, longitude: -0.1 },
@@ -64,13 +64,18 @@ test('encodes city names when forwarding query values to geocoding', async () =>
 
 test('rejects missing inputs without calling the provider', async () => {
   globalThis.fetch = async () => { throw new Error('Unexpected provider request'); };
-  const response = await originalFetch(`${baseUrl}/weather?city=London`);
-  assert.equal(response.status, 400);
+  for (const [query, field] of [['city=London', 'country'], ['country=GB', 'city'], ['country=GB&city=%20', 'city']]) {
+    const response = await originalFetch(`${baseUrl}/weather?${query}`);
+    assert.equal(response.status, 400, query);
+    const body = await response.json();
+    assert.equal(body.error, 'Invalid request');
+    assert.ok(body.details[field], `${query} should report ${field}`);
+  }
 });
 
 test('rejects invalid days without calling the provider', async () => {
   globalThis.fetch = async () => { throw new Error('Unexpected provider request'); };
-  for (const days of ['abc', '0', '-1', '1.5', '2x', '', 'days=1&days=2']) {
+  for (const days of ['abc', '0', '00', '-1', '1.5', '2x', '0x10', '1e1', ' 3', '', 'days=1&days=2']) {
     const query = days.startsWith('days=') ? days : `days=${encodeURIComponent(days)}`;
     const response = await originalFetch(`${baseUrl}/weather?country=GB&city=London&${query}`);
     assert.equal(response.status, 400, `days=${days}`);
@@ -96,6 +101,14 @@ test('forwards a valid days value to the forecast', async () => {
   const response = await originalFetch(`${baseUrl}/weather?country=GB&city=London&days=3`);
   assert.equal(response.status, 200);
   assert.equal(forecastDays, '3');
+});
+
+test('validates the query on every URL that Express routes to /weather', async () => {
+  globalThis.fetch = async () => { throw new Error('Unexpected provider request'); };
+  for (const path of ['/Weather', '/weather/']) {
+    const response = await originalFetch(`${baseUrl}${path}?city=London`);
+    assert.equal(response.status, 400, path);
+  }
 });
 
 test('only GET /weather is routed', async () => {

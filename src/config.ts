@@ -1,4 +1,4 @@
 import config from 'config';
-import { configSchema } from './schemas/configSchema.ts';
+import { appConfigSchema } from './schemas/configSchema.ts';
 
-export const appConfig = configSchema.parse(config);
+export const appConfig = appConfigSchema.parse(config);

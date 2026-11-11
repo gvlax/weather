@@ -25,7 +25,11 @@ Configuration uses the `config` package and loads `config/<NODE_ENV>.json`, whic
 - `port`
 - `tls.keyFile` and `tls.certFile` — can be overridden with the `TLS_KEY_FILE` and `TLS_CERT_FILE` env vars (see `config/custom-environment-variables.json`). A self-signed dev cert lives in `etc/cert/`; Git ignores the private key.
 
-`src/config.ts` validates the whole config against `schemas/configSchema.ts` (Zod) when it is first imported, and exports the typed result as `appConfig`. App code should read config from `appConfig`, not call `config.get`. An invalid config, such as an empty `weather.apiKey`, throws at startup.
+Config is validated with Zod in two parts (`src/schemas/configSchema.ts`):
+- `appConfigSchema` covers what request handling needs (`weather`). `src/config.ts` parses it when first imported and exports the result as `appConfig`. App code and tests read config from `appConfig`, not `config.get`.
+- `serverConfigSchema` covers `port` and `tls`. Only `src/index.ts` parses it, so importing `app` (as the tests do) does not require TLS settings.
+
+An invalid config, such as an empty `weather.apiKey` or a non-numeric `port`, throws at startup.
 
 `etc/api.http` has sample requests for a REST client.
 
@@ -34,11 +38,11 @@ Configuration uses the `config` package and loads `config/<NODE_ENV>.json`, whic
 An Express 5 app that proxies the FreeOpenAPI weather API (`https://freeopenapi.dev/api/v1/weather`).
 
 - `src/app.ts` builds the Express app, with no server attached, plus a JSON 404 fallback. `src/index.ts` is the only place that reads TLS config and starts the HTTPS server. Tests import `app` and mount it on a plain HTTP server on a random port.
-- Request flow: `weatherRouter` (`GET /weather` only) → `weatherController.getWeather` → `services/geocode.getCoordinates` → `services/forecast.getForecast`.
-- The controller validates `request.query` with `weatherRequestSchema.parse` (Zod, `src/schemas/weatherRequestSchema.ts`). A `ZodError` becomes a 400 of the form `{ error: 'Invalid request', details: <field errors> }`.
+- Request flow: `weatherRouter` (`GET /weather` only) → `validateQuery(weatherRequestSchema)` → `weatherController.getWeather` → `services/geocode.getCoordinates` → `services/forecast.getForecast`.
+- Query validation is per-route middleware: `validateQuery(schema)` (`src/middleware/validateQuery.ts`) checks `request.query` against a Zod schema from `src/schemas/`. On failure it responds with a 400 of the form `{ error: 'Invalid request', details: <field errors> }`. On success it stores the parsed result in `response.locals.query`, which controllers read through a typed `Response<unknown, { query: ... }>` (`request.query` is read-only in Express 5). New routes should attach their schema the same way in the router.
 - `services/weatherApi.ts` is the single provider client. It adds the API key and a 10s timeout, and it turns every failure into a `WeatherError(message, status)`. The controller maps `WeatherError.status` straight to the HTTP response: 404 when no geocode result matches the country, and 502 for provider errors.
 - Geocoding returns several candidate cities. `getCoordinates` picks the first whose `country` or `countryCode` matches the requested country, case-insensitively.
 
 ## Testing
 
-Tests use `node:test` with `node:assert/strict`. They replace `globalThis.fetch` to stub the provider, branching on the URL path (`/geocode` vs `/forecast`), and call the local server through the saved `originalFetch`. No real network calls are made, but `config/development.json` still has to exist because the tests read `weather.apiKey` from config.
+Tests use `node:test` with `node:assert/strict`. They replace `globalThis.fetch` to stub the provider, branching on the URL path (`/geocode` vs `/forecast`), and call the local server through the saved `originalFetch`. No real network calls are made, but `config/development.json` still has to exist with a non-empty `weather.apiKey`, because the app reads it through `appConfig`.
