@@ -1,4 +1,10 @@
 @baseUrl = https://localhost:3000/weather
 
 ###
-GET {{baseUrl}}?country=PL&city=Paszk%C3%B3w
+GET {{baseUrl}}?country=PL&city=Paszk%C3%B3w&days=3
+
+###
+GET {{baseUrl}}?country=PL&city=Warsaw&days=3
+
+###
+GET {{baseUrl}}?country=PL&days=3

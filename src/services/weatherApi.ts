@@ -1,4 +1,4 @@
-import config from 'config';
+import { appConfig } from '../config.ts';
 
 const baseUrl = 'https://freeopenapi.dev/api/v1/weather';
 
@@ -12,10 +12,7 @@ export class WeatherError extends Error {
 }
 
 export async function weatherApi<T>(path: string, params: Record<string, string>): Promise<T> {
-  const apiKey = config.get<string>('weather.apiKey');
-  if (!apiKey) {
-    throw new WeatherError('Weather API key is not configured', 500);
-  }
+  const { apiKey } = appConfig.weather;
 
   try {
     const response = await fetch(`${baseUrl}/${path}?${new URLSearchParams(params)}`, {

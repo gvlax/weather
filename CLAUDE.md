@@ -25,6 +25,8 @@ Configuration uses the `config` package and loads `config/<NODE_ENV>.json`, whic
 - `port`
 - `tls.keyFile` and `tls.certFile` — can be overridden with the `TLS_KEY_FILE` and `TLS_CERT_FILE` env vars (see `config/custom-environment-variables.json`). A self-signed dev cert lives in `etc/cert/`; Git ignores the private key.
 
+`src/config.ts` validates the whole config against `schemas/configSchema.ts` (Zod) when it is first imported, and exports the typed result as `appConfig`. App code should read config from `appConfig`, not call `config.get`. An invalid config, such as an empty `weather.apiKey`, throws at startup.
+
 `etc/api.http` has sample requests for a REST client.
 
 ## Architecture
@@ -33,9 +35,9 @@ An Express 5 app that proxies the FreeOpenAPI weather API (`https://freeopenapi.
 
 - `src/app.ts` builds the Express app, with no server attached, plus a JSON 404 fallback. `src/index.ts` is the only place that reads TLS config and starts the HTTPS server. Tests import `app` and mount it on a plain HTTP server on a random port.
 - Request flow: `weatherRouter` (`GET /weather` only) → `weatherController.getWeather` → `services/geocode.getCoordinates` → `services/forecast.getForecast`.
-- `services/weatherApi.ts` is the single provider client. It adds the API key and a 10s timeout, and it turns every failure into a `WeatherError(message, status)`. The controller maps `WeatherError.status` straight to the HTTP response: 400 for missing `country`/`city`, 404 when no geocode result matches the country, 502 for provider errors, and 500 when the API key is missing.
+- The controller validates `request.query` with `weatherRequestSchema.parse` (Zod, `src/schemas/weatherRequestSchema.ts`). A `ZodError` becomes a 400 of the form `{ error: 'Invalid request', details: <field errors> }`.
+- `services/weatherApi.ts` is the single provider client. It adds the API key and a 10s timeout, and it turns every failure into a `WeatherError(message, status)`. The controller maps `WeatherError.status` straight to the HTTP response: 404 when no geocode result matches the country, and 502 for provider errors.
 - Geocoding returns several candidate cities. `getCoordinates` picks the first whose `country` or `countryCode` matches the requested country, case-insensitively.
-- The controller also accepts an optional `days` query param, which defaults to 1.
 
 ## Testing
 

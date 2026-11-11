@@ -68,6 +68,36 @@ test('rejects missing inputs without calling the provider', async () => {
   assert.equal(response.status, 400);
 });
 
+test('rejects invalid days without calling the provider', async () => {
+  globalThis.fetch = async () => { throw new Error('Unexpected provider request'); };
+  for (const days of ['abc', '0', '-1', '1.5', '2x', '', 'days=1&days=2']) {
+    const query = days.startsWith('days=') ? days : `days=${encodeURIComponent(days)}`;
+    const response = await originalFetch(`${baseUrl}/weather?country=GB&city=London&${query}`);
+    assert.equal(response.status, 400, `days=${days}`);
+    const body = await response.json();
+    assert.equal(body.error, 'Invalid request');
+    assert.ok(body.details.days, `days=${days}`);
+  }
+});
+
+test('forwards a valid days value to the forecast', async () => {
+  let forecastDays: string | null = null;
+  globalThis.fetch = async (input) => {
+    const url = new URL(String(input));
+    if (url.pathname.endsWith('/geocode')) {
+      return Response.json({ results: [
+        { name: 'London', country: 'United Kingdom', countryCode: 'GB', latitude: 51.5, longitude: -0.1 },
+      ] });
+    }
+    forecastDays = url.searchParams.get('days');
+    return Response.json({ daily: [] });
+  };
+
+  const response = await originalFetch(`${baseUrl}/weather?country=GB&city=London&days=3`);
+  assert.equal(response.status, 200);
+  assert.equal(forecastDays, '3');
+});
+
 test('only GET /weather is routed', async () => {
   const missingRoute = await originalFetch(`${baseUrl}/other`);
   const wrongMethod = await originalFetch(`${baseUrl}/weather`, { method: 'POST' });

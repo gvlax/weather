@@ -1,26 +1,25 @@
 import type { Request, Response } from 'express';
+import { z } from 'zod';
 import { getCoordinates } from './services/geocode.ts';
 import { getForecast } from './services/forecast.ts';
 import { WeatherError } from './services/weatherApi.ts';
+import { weatherRequestSchema } from './schemas/weatherRequestSchema.ts';
 
 export async function getWeather(request: Request, response: Response): Promise<void> {
-  const { country, city, days = 1 } = request.query;
-
-  if (typeof country !== 'string' || !country.trim() || typeof city !== 'string' || !city.trim()) {
-    response.status(400).json({ error: 'country and city are required' });
-    return;
-  }
-
   try {
-    const location = await getCoordinates(city.trim(), country.trim());
-    const forecast = await getForecast(location.latitude, location.longitude,
-      typeof days === 'string' ? parseInt(days, 10) : 1);
+    const { country, city, days } = weatherRequestSchema.parse(request.query);
+    const location = await getCoordinates(city, country);
+    const forecast = await getForecast(location.latitude, location.longitude, days);
 
     response.json({
       location: { city: location.name, country: location.country },
       forecast,
     });
   } catch (error) {
+    if (error instanceof z.ZodError) {
+      response.status(400).json({ error: 'Invalid request', details: z.flattenError(error).fieldErrors });
+      return;
+    }
     const status = error instanceof WeatherError ? error.status : 502;
     response.status(status).json({
       error: error instanceof WeatherError ? error.message : 'Weather provider is unavailable',
