@@ -1,8 +1,10 @@
-import type { NextFunction, Request, Response } from 'express';
+import type { RequestHandler } from 'express';
 import { z } from 'zod';
 
-export const validateQuery = (schema: z.ZodType) =>
-  (request: Request, response: Response, next: NextFunction): void => {
+export const validateQuery = <S extends z.ZodType>(
+  schema: S,
+): RequestHandler<Record<string, string>, unknown, unknown, unknown, { query: z.output<S> }> =>
+  (request, response, next) => {
     const result = schema.safeParse(request.query);
     if (!result.success) {
       response.status(400).json({ error: 'Invalid request', details: z.flattenError(result.error).fieldErrors });

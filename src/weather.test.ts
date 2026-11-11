@@ -46,7 +46,8 @@ test('selects the requested country and sends the API key on both service calls'
   assert.equal(calls[1].searchParams.get('days'), '1');
 });
 
-test('encodes city names when forwarding query values to geocoding', async () => {
+test('forwards the encoded city and the days value to the provider', async () => {
+  let forecastDays: string | null = null;
   globalThis.fetch = async (input) => {
     const url = new URL(String(input));
     if (url.pathname.endsWith('/geocode')) {
@@ -55,59 +56,34 @@ test('encodes city names when forwarding query values to geocoding', async () =>
         { name: 'New York', country: 'United States', countryCode: 'US', latitude: 40.71, longitude: -74 },
       ] });
     }
-    return Response.json({ daily: [] });
-  };
-
-  const response = await originalFetch(`${baseUrl}/weather?country=US&city=New%20York`);
-  assert.equal(response.status, 200);
-});
-
-test('rejects missing inputs without calling the provider', async () => {
-  globalThis.fetch = async () => { throw new Error('Unexpected provider request'); };
-  for (const [query, field] of [['city=London', 'country'], ['country=GB', 'city'], ['country=GB&city=%20', 'city']]) {
-    const response = await originalFetch(`${baseUrl}/weather?${query}`);
-    assert.equal(response.status, 400, query);
-    const body = await response.json();
-    assert.equal(body.error, 'Invalid request');
-    assert.ok(body.details[field], `${query} should report ${field}`);
-  }
-});
-
-test('rejects invalid days without calling the provider', async () => {
-  globalThis.fetch = async () => { throw new Error('Unexpected provider request'); };
-  for (const days of ['abc', '0', '00', '-1', '1.5', '2x', '0x10', '1e1', ' 3', '', 'days=1&days=2']) {
-    const query = days.startsWith('days=') ? days : `days=${encodeURIComponent(days)}`;
-    const response = await originalFetch(`${baseUrl}/weather?country=GB&city=London&${query}`);
-    assert.equal(response.status, 400, `days=${days}`);
-    const body = await response.json();
-    assert.equal(body.error, 'Invalid request');
-    assert.ok(body.details.days, `days=${days}`);
-  }
-});
-
-test('forwards a valid days value to the forecast', async () => {
-  let forecastDays: string | null = null;
-  globalThis.fetch = async (input) => {
-    const url = new URL(String(input));
-    if (url.pathname.endsWith('/geocode')) {
-      return Response.json({ results: [
-        { name: 'London', country: 'United Kingdom', countryCode: 'GB', latitude: 51.5, longitude: -0.1 },
-      ] });
-    }
     forecastDays = url.searchParams.get('days');
     return Response.json({ daily: [] });
   };
 
-  const response = await originalFetch(`${baseUrl}/weather?country=GB&city=London&days=3`);
+  const response = await originalFetch(`${baseUrl}/weather?country=US&city=New%20York&days=3`);
   assert.equal(response.status, 200);
   assert.equal(forecastDays, '3');
 });
 
-test('validates the query on every URL that Express routes to /weather', async () => {
+test('rejects invalid queries without calling the provider', async () => {
   globalThis.fetch = async () => { throw new Error('Unexpected provider request'); };
-  for (const path of ['/Weather', '/weather/']) {
-    const response = await originalFetch(`${baseUrl}${path}?city=London`);
-    assert.equal(response.status, 400, path);
+  const valid = 'country=GB&city=London';
+  const cases: [string, string][] = [
+    ['/weather?city=London', 'country'],
+    ['/weather?country=GB', 'city'],
+    ['/weather?country=GB&city=%20', 'city'],
+    // Express also routes these to /weather, so they must be validated too.
+    ['/Weather?city=London', 'country'],
+    ['/weather/?city=London', 'country'],
+    ...['abc', '0', '00', '-1', '1.5', '2x', '0x10', '1e1', '%203', '', '1&days=2']
+      .map((days): [string, string] => [`/weather?${valid}&days=${days}`, 'days']),
+  ];
+  for (const [url, field] of cases) {
+    const response = await originalFetch(`${baseUrl}${url}`);
+    assert.equal(response.status, 400, url);
+    const body = await response.json();
+    assert.equal(body.error, 'Invalid request', url);
+    assert.ok(body.details[field], `${url} should report ${field}`);
   }
 });
 
