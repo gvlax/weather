@@ -14,4 +14,5 @@ country (full name or two-letter country code), then returns the location and a
 one-day forecast as JSON. Missing parameters return 400, unmatched locations
 return 404, and provider failures return 502.
 
-Run `npm run build` and `npm start` for compiled output, or `npm test` for tests.
+Run `npm start` to start the server directly from TypeScript, or `npm test` for
+tests. `npm run build` type-checks and compiles the source to `dist/`.
