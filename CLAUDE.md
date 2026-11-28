@@ -27,3 +27,17 @@ An invalid config, such as an empty `weather.apiKey` or a non-numeric `port`, th
 
 - `src/app.ts` builds the Express app, with no server attached, plus a JSON 404 fallback. `src/index.ts` is the only place that reads TLS config and starts the HTTPS server. Tests import `app` and mount it on a plain HTTP server on a random port.
 - Query validation is per-route middleware: `validateQuery(schema)` (`src/middleware/validateQuery.ts`) checks `request.query` against a Zod schema from `src/schemas/`. On failure it responds with a 400 of the form `{ error: 'Invalid request', details: <field errors> }`. On success it stores the parsed result in `response.locals.query`, which controllers read through a typed `Response<unknown, { query: ... }>` (`request.query` is read-only in Express 5). `validateQuery` is generic over the schema, so `tsc` rejects a router line whose schema output doesn't match the controller's `locals` type. New routes should attach their schema the same way in the router.
+
+## Agent skills
+
+### Issue tracker
+
+Issues are tracked in GitHub Issues for gvlax/weather, using the `gh` CLI. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Default five-label vocabulary: needs-triage, needs-info, ready-for-agent, ready-for-human, wontfix. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: one `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.
