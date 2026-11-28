@@ -108,3 +108,54 @@ test('returns 502 when the provider rejects a request', async () => {
   const response = await originalFetch(`${baseUrl}/weather?country=GB&city=London`);
   assert.equal(response.status, 502);
 });
+
+test('GET /forecast renders a dashboard with four IMGW frames centred on the place', async () => {
+  let calls = 0;
+  globalThis.fetch = async () => {
+    calls++;
+    return Response.json({ results: [
+      { name: 'Paszków', country: 'Poland', countryCode: 'PL', latitude: 50.361176, longitude: 16.527367 },
+    ] });
+  };
+
+  const response = await originalFetch(`${baseUrl}/forecast?country=PL&city=${encodeURIComponent('Paszków')}`);
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get('content-type') ?? '', /^text\/html/);
+  const html = await response.text();
+  assert.equal(calls, 1, 'only the geocode call is needed');
+  const loc = 'loc=50.361176,16.527367,7';
+  const layers: [string, string][] = [
+    ['Opady deszczu', 'ra-0-sfc'], ['Temperatura', 't-2-agl'],
+    ['Prędkość wiatru', 'spd-10-agl'], ['Zachmurzenie', 'tcc-0-sfc'],
+  ];
+  for (const [title, param] of layers) {
+    assert.ok(html.includes(`<iframe title="${title}" src="https://meteo.imgw.pl/dyn/#group=nwp&#38;param=${param}&#38;model=gfs0d25&#38;${loc}"`), title);
+  }
+  assert.equal(html.match(/<iframe /g)?.length, 4);
+});
+
+test('GET /forecast escapes the place name in the page', async () => {
+  globalThis.fetch = async () => Response.json({ results: [
+    { name: '<script>alert(1)</script>', country: 'Poland', countryCode: 'PL', latitude: 1, longitude: 2 },
+  ] });
+  const html = await (await originalFetch(`${baseUrl}/forecast?country=PL&city=x`)).text();
+  assert.ok(!html.includes('<script>'));
+  assert.ok(html.includes('&#60;script&#62;'));
+});
+
+test('GET /forecast rejects invalid queries and maps provider errors like /weather', async () => {
+  globalThis.fetch = async () => { throw new Error('Unexpected provider request'); };
+  for (const [url, field] of [['/forecast?city=London', 'country'], ['/forecast?country=GB', 'city']]) {
+    const response = await originalFetch(`${baseUrl}${url}`);
+    assert.equal(response.status, 400, url);
+    assert.ok((await response.json()).details[field], url);
+  }
+
+  globalThis.fetch = async () => Response.json({ results: [
+    { name: 'London', country: 'Canada', countryCode: 'CA', latitude: 42.98, longitude: -81.23 },
+  ] });
+  assert.equal((await originalFetch(`${baseUrl}/forecast?country=GB&city=London`)).status, 404);
+
+  globalThis.fetch = async () => new Response(null, { status: 503 });
+  assert.equal((await originalFetch(`${baseUrl}/forecast?country=GB&city=London`)).status, 502);
+});

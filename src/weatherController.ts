@@ -1,8 +1,17 @@
 import type { Request, Response } from 'express';
+import { renderDashboard } from './dashboard.ts';
 import { getCoordinates } from './services/geocode.ts';
 import { getForecast } from './services/forecast.ts';
 import { WeatherError } from './services/weatherApi.ts';
+import type { ForecastRequest } from './schemas/forecastRequestSchema.ts';
 import type { WeatherRequest } from './schemas/weatherRequestSchema.ts';
+
+function sendError(response: Response, error: unknown): void {
+  const status = error instanceof WeatherError ? error.status : 502;
+  response.status(status).json({
+    error: error instanceof WeatherError ? error.message : 'Weather provider is unavailable',
+  });
+}
 
 export async function getWeather(
   _request: Request,
@@ -19,9 +28,19 @@ export async function getWeather(
       forecast,
     });
   } catch (error) {
-    const status = error instanceof WeatherError ? error.status : 502;
-    response.status(status).json({
-      error: error instanceof WeatherError ? error.message : 'Weather provider is unavailable',
-    });
+    sendError(response, error);
+  }
+}
+
+export async function getDashboard(
+  _request: Request,
+  response: Response<unknown, { query: ForecastRequest }>,
+): Promise<void> {
+  const { country, city } = response.locals.query;
+
+  try {
+    response.type('html').send(renderDashboard(await getCoordinates(city, country)));
+  } catch (error) {
+    sendError(response, error);
   }
 }
