@@ -45,7 +45,7 @@ const clientScript = `
   var entries = [];
 
   Array.prototype.forEach.call(grid.querySelectorAll('section'), function (section) {
-    var map = L.map(section.querySelector('.map'), { zoomControl: false }).setView(center, zoom);
+    var map = L.map(section.querySelector('.map'), { zoomControl: false, fadeAnimation: false }).setView(center, zoom);
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
       maxZoom: 19,
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
@@ -63,6 +63,7 @@ const clientScript = `
     });
   }
 
+  // fadeAnimation is off: Leaflet's 200 ms tile fade starts at opacity 0 after 'load', so removing the old layer then made the overlay vanish.
   // Add the next time as a new layer and drop the older ones only once it has loaded, so the map never goes blank.
   function setTime(entry, time) {
     var next = L.tileLayer(tiles + model + '-' + entry.param + '-' + time + '/{z}/{y}/{x}.png', {
@@ -70,13 +71,17 @@ const clientScript = `
       opacity: 0.75,
       attribution: 'Dane: <a href="https://meteo.imgw.pl/">IMGW-PIB</a>, model GFS'
     });
+    // Drop steps still loading (all but the shown, first layer) so layers never pile up on fast slider moves.
+    entry.layers.splice(1).forEach(function (old) { entry.map.removeLayer(old); });
     entry.layers.push(next);
     next.once('load', function () {
       var index = entry.layers.indexOf(next);
       if (index < 0) return;
+      next.getContainer().style.visibility = '';
       entry.layers.splice(0, index).forEach(function (old) { entry.map.removeLayer(old); });
     });
     next.addTo(entry.map);
+    next.getContainer().style.visibility = 'hidden'; // revealed on load together with the old layer's removal, so the two are never visible at once
   }
 
   fetch(grid.dataset.times).then(function (response) {
