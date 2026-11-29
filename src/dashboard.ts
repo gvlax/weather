@@ -84,6 +84,67 @@ const clientScript = `
     next.getContainer().style.visibility = 'hidden'; // revealed on load together with the old layer's removal, so the two are never visible at once
   }
 
+  // Read-only scale under the slider: one mark per step (evenly spaced like the slider's own positions), Europe/Warsaw time.
+  // Steps sit on UTC multiples of 3 h, so in the 3-hourly part no step is at local 06/12/18: the hour label goes on the first step at or after
+  // that hour (less than one step spacing later). A day label goes on the first step of each local day and wins over an hour label.
+  function buildScale(common) {
+    var parts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Warsaw', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hourCycle: 'h23' });
+    var dayFormat = new Intl.DateTimeFormat('pl-PL', { timeZone: 'Europe/Warsaw', weekday: 'short', day: '2-digit', month: '2-digit' });
+    var info = common.map(function (t) {
+      var date = new Date(Date.UTC(+t.slice(0, 4), +t.slice(4, 6) - 1, +t.slice(6, 8), +t.slice(9, 11)));
+      var p = {};
+      parts.formatToParts(date).forEach(function (x) { p[x.type] = x.value; });
+      return { date: date, day: p.year + p.month + p.day, hour: +p.hour };
+    });
+    var scale = document.createElement('div');
+    scale.id = 'scale';
+    scale.setAttribute('aria-hidden', 'true');
+    var labels = [];
+    info.forEach(function (step, i) {
+      var prev = info[i - 1];
+      var left = (info.length > 1 ? i / (info.length - 1) * 100 : 0) + '%';
+      var text = null;
+      var kind = 'day';
+      if (!prev || prev.day !== step.day) {
+        text = dayFormat.format(step.date);
+      } else {
+        var gap = (step.date - prev.date) / 36e5;
+        [6, 12, 18].forEach(function (h) {
+          if (step.hour >= h && prev.hour < h && step.hour - h < gap) { text = (h < 10 ? '0' : '') + h; kind = 'hour'; }
+        });
+      }
+      var tick = document.createElement('span');
+      tick.className = text ? 'tick major' : 'tick';
+      tick.style.left = left;
+      scale.appendChild(tick);
+      if (text) {
+        var item = document.createElement('span');
+        item.className = 'mark ' + kind + (i === 0 ? ' first' : '') + (i === info.length - 1 ? ' last' : '');
+        item.style.left = left;
+        item.textContent = text;
+        scale.appendChild(item);
+        labels.push(item);
+      }
+    });
+    document.getElementById('track').appendChild(scale);
+
+    // Hide labels that would touch an already kept one: day labels first, then hour labels. Hour labels with display none have no width and are skipped.
+    function thin() {
+      var kept = [];
+      labels.forEach(function (item) { item.style.visibility = ''; });
+      ['day', 'hour'].forEach(function (kind) {
+        labels.forEach(function (item) {
+          if (!item.classList.contains(kind) || !item.offsetWidth) return;
+          var r = item.getBoundingClientRect();
+          var free = kept.every(function (k) { return r.right + 4 <= k.left || r.left >= k.right + 4; });
+          if (free) kept.push({ left: r.left, right: r.right }); else item.style.visibility = 'hidden';
+        });
+      });
+    }
+    thin();
+    window.addEventListener('resize', thin);
+  }
+
   fetch(grid.dataset.times).then(function (response) {
     if (!response.ok) throw new Error('HTTP ' + response.status);
     return response.text();
@@ -132,6 +193,7 @@ const clientScript = `
       }
     });
     show(current);
+    buildScale(common);
   }).catch(function () {
     fail('Nie udało się pobrać terminów prognozy z IMGW. Spróbuj odświeżyć stronę.');
   });
@@ -160,7 +222,23 @@ export function renderDashboard(place: Place): string {
     body { margin: 0; font-family: sans-serif; }
     h1 { margin: 0.5rem 1rem; font-size: 1.4rem; }
     #bar { display: flex; gap: 0.75rem; align-items: center; padding: 0.4rem 1rem; background: #eee; }
-    #bar input { flex: 1; }
+    #track { flex: 1; min-width: 0; }
+    /* Explicit 16px thumb: the scale below assumes thumb centres at 8px + value/max * (width - 16px). */
+    #slider { -webkit-appearance: none; appearance: none; display: block; width: 100%; height: 16px; margin: 0; background: transparent; }
+    #slider::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: #bbb; }
+    #slider::-moz-range-track { height: 4px; border-radius: 2px; background: #bbb; }
+    #slider::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; box-sizing: border-box; width: 16px; height: 16px; margin-top: -6px; border: 0; border-radius: 50%; background: #1a73e8; }
+    #slider::-moz-range-thumb { box-sizing: border-box; width: 16px; height: 16px; border: 0; border-radius: 50%; background: #1a73e8; }
+    #slider:disabled::-webkit-slider-thumb { background: #888; }
+    #slider:disabled::-moz-range-thumb { background: #888; }
+    #scale { position: relative; height: 1.5rem; margin: 2px 8px 0; pointer-events: none; user-select: none; }
+    #scale .tick { position: absolute; top: 0; width: 1px; height: 3px; background: #999; transform: translateX(-50%); }
+    #scale .major { height: 6px; background: #333; }
+    #scale .mark { position: absolute; top: 7px; transform: translateX(-50%); white-space: nowrap; font-size: 0.7rem; line-height: 1; color: #333; }
+    #scale .day { font-weight: bold; }
+    /* End labels hang inwards, so they never run under the play button or the time label. */
+    #scale .first { transform: none; }
+    #scale .last { transform: translateX(-100%); }
     #bar button { font-size: 1.1rem; min-width: 2.5rem; }
     #label { min-width: 11rem; text-align: right; }
     #status { margin: 0.25rem 1rem; color: #b00020; }
@@ -170,14 +248,16 @@ export function renderDashboard(place: Place): string {
     .map { height: 46vh; min-height: 360px; }
     .legend { position: absolute; z-index: 1000; left: 0.5rem; bottom: 1.8rem; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 4px; background: #fffc; border-radius: 4px; font-size: 0.8rem; pointer-events: none; }
     .legend img { max-height: 300px; width: auto; }
-    @media (max-width: 800px) { main { grid-template-columns: 1fr; } }
+    @media (max-width: 800px) { main { grid-template-columns: 1fr; } #scale .hour { display: none; } }
   </style>
 </head>
 <body>
   <h1>${escapeHtml(title)}</h1>
   <div id="bar">
     <button id="play" type="button" disabled aria-label="Odtwarzaj">▶</button>
-    <input id="slider" type="range" min="0" max="0" value="0" disabled aria-label="Termin prognozy">
+    <div id="track">
+      <input id="slider" type="range" min="0" max="0" value="0" disabled aria-label="Termin prognozy">
+    </div>
     <strong id="label"></strong>
   </div>
   <p id="status" role="status"></p>

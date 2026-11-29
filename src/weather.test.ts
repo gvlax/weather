@@ -135,6 +135,7 @@ test('GET /forecast renders a dashboard with four IMGW map layers centred on the
     assert.ok(html.includes(`https://tilesources-b.imgw.pl/legends/${param}.png?1.1`), `${param} legend`);
   }
   assert.equal(html.match(/<section /g)?.length, 4);
+  assert.ok(html.includes('<div id="track">') && !html.includes('id="scale"'), 'the scale is built in the browser after the steps load');
   assert.equal(html.match(/<iframe/g), null, 'maps are drawn by Leaflet, not iframes');
   assert.match(html, /leaflet@1\.9\.4\/dist\/leaflet\.js" integrity="sha256-/);
 });
