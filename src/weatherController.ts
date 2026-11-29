@@ -39,7 +39,9 @@ export async function getDashboard(
   const { country, city } = response.locals.query;
 
   try {
-    response.type('html').send(renderDashboard(await getCoordinates(city, country)));
+    // Render before setting the content type, so an error still goes out as JSON.
+    const html = renderDashboard(await getCoordinates(city, country));
+    response.type('html').send(html);
   } catch (error) {
     sendError(response, error);
   }

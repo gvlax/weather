@@ -13,7 +13,7 @@ One kind of weather information shown on an IMGW map: rain, temperature, wind sp
 _Avoid_: Parameter, param
 
 **Frame**:
-One embedded panel of the **Dashboard** that shows one **Layer** for a **Place**.
+One map panel of the **Dashboard** that shows one **Layer** for a **Place**.
 _Avoid_: Panel, iframe
 
 **Dashboard**:

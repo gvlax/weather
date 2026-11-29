@@ -109,7 +109,7 @@ test('returns 502 when the provider rejects a request', async () => {
   assert.equal(response.status, 502);
 });
 
-test('GET /forecast renders a dashboard with four IMGW frames centred on the place', async () => {
+test('GET /forecast renders a dashboard with four IMGW map layers centred on the place', async () => {
   let calls = 0;
   globalThis.fetch = async () => {
     calls++;
@@ -123,15 +123,20 @@ test('GET /forecast renders a dashboard with four IMGW frames centred on the pla
   assert.match(response.headers.get('content-type') ?? '', /^text\/html/);
   const html = await response.text();
   assert.equal(calls, 1, 'only the geocode call is needed');
-  const loc = 'loc=50.361176,16.527367,7';
+  assert.ok(html.includes('data-lat="50.361176" data-lon="16.527367" data-zoom="7" data-model="gfs0d25"'));
+  assert.ok(html.includes('data-tiles="https://tilesources-a.imgw.pl/tileserver.php?/index.json?/"'));
   const layers: [string, string][] = [
     ['Opady deszczu', 'ra-0-sfc'], ['Temperatura', 't-2-agl'],
     ['Prędkość wiatru', 'spd-10-agl'], ['Zachmurzenie', 'tcc-0-sfc'],
   ];
   for (const [title, param] of layers) {
-    assert.ok(html.includes(`<iframe title="${title}" src="https://meteo.imgw.pl/dyn/#group=nwp&#38;param=${param}&#38;model=gfs0d25&#38;${loc}"`), title);
+    assert.ok(html.includes(`<section data-param="${param}">`), param);
+    assert.ok(html.includes(`<h2>${title}</h2>`), title);
+    assert.ok(html.includes(`https://tilesources-b.imgw.pl/legends/${param}.png?1.1`), `${param} legend`);
   }
-  assert.equal(html.match(/<iframe /g)?.length, 4);
+  assert.equal(html.match(/<section /g)?.length, 4);
+  assert.equal(html.match(/<iframe/g), null, 'maps are drawn by Leaflet, not iframes');
+  assert.match(html, /leaflet@1\.9\.4\/dist\/leaflet\.js" integrity="sha256-/);
 });
 
 test('GET /forecast escapes the place name in the page', async () => {
@@ -139,7 +144,7 @@ test('GET /forecast escapes the place name in the page', async () => {
     { name: '<script>alert(1)</script>', country: 'Poland', countryCode: 'PL', latitude: 1, longitude: 2 },
   ] });
   const html = await (await originalFetch(`${baseUrl}/forecast?country=PL&city=x`)).text();
-  assert.ok(!html.includes('<script>'));
+  assert.ok(!html.includes('<script>alert(1)</script>'));
   assert.ok(html.includes('&#60;script&#62;'));
 });
 
@@ -158,4 +163,15 @@ test('GET /forecast rejects invalid queries and maps provider errors like /weath
 
   globalThis.fetch = async () => new Response(null, { status: 503 });
   assert.equal((await originalFetch(`${baseUrl}/forecast?country=GB&city=London`)).status, 502);
+});
+
+
+test('GET /forecast refuses non-numeric coordinates from the provider', async () => {
+  globalThis.fetch = async () => Response.json({ results: [
+    { name: 'X', country: 'Poland', countryCode: 'PL', latitude: '1"></script><script>alert(1)', longitude: 2 },
+  ] });
+  const response = await originalFetch(`${baseUrl}/forecast?country=PL&city=X`);
+  assert.equal(response.status, 502);
+  assert.match(response.headers.get('content-type') ?? '', /^application\/json/);
+  assert.deepEqual(await response.json(), { error: 'Weather provider returned invalid coordinates' });
 });
