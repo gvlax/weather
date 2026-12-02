@@ -19,3 +19,11 @@ _Avoid_: Panel, iframe
 **Dashboard**:
 The browser page for a **Place**, made up of **Frames**.
 _Avoid_: Forecast page
+
+**Step**:
+One forecast time offered by IMGW and shared by all four **Layers**.
+_Avoid_: Frame (taken), timestamp, time step
+
+**Time bar**:
+The **Dashboard** control that picks the current **Step**: play button, slider, scale and time label.
+_Avoid_: Timeline, player
